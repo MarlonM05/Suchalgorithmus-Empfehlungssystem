@@ -77,3 +77,14 @@ def test_race_height_grows_with_lanes_and_rows(sorted_values):
     six = build_lanes(sorted_values, 5, list(TRACERS))
     assert race_height(six, 24) > race_height(two, 24)
     assert race_height(two, 64) > race_height(two, 16)
+
+
+def test_race_step_texts_are_not_html_escaped():
+    """The page shows step texts with textContent: an escaped '<' would appear as '&lt;'."""
+    values = as_search_array(list(range(0, 64, 2)))
+    lanes = build_lanes(values, 40, ["binary"])
+    document = race_html(values, 40, lanes)
+    payload = json.loads(re.search(r"const data = (\{.*?\});\n", document, re.S).group(1).replace("<\\/", "</"))
+    texts = [step["text"] for step in payload["lanes"][0]["steps"]]
+    assert any("<" in text for text in texts)
+    assert not any("&lt;" in text or "&gt;" in text or "&amp;" in text for text in texts)

@@ -8,8 +8,8 @@ Session state (shared by all pages)
 * ``workload``: the user's statements about the queries (Workload),
 * ``search_key``: the key searched on the execution page,
 * ``sample_size``: sample size of the analysis (default 1 000),
-* ``features`` / ``features_sample_size`` / ``sort_check``: results of the
-  analysis page, computed on demand,
+* ``features`` / ``features_sample_size`` / ``sort_check`` / ``timed_check``: results of the
+  analysis page and the timed sortedness check of the execution page, computed on demand,
 * ``selector``: rule book or learned tree,
 * ``execution`` / ``comparison``: cached results of the execution page,
   stored together with the state they were computed for.
@@ -192,7 +192,7 @@ def set_data(data: np.ndarray | LinkedList, description: str) -> None:
     st.session_state.data = data
     st.session_state.data_description = description
     st.session_state.data_version = st.session_state.get("data_version", 0) + 1
-    for key in ("features", "features_sample_size", "sort_check"):
+    for key in ("features", "features_sample_size", "sort_check", "timed_check"):
         st.session_state.pop(key, None)
     invalidate_results()
     values = keys_in_order(data)

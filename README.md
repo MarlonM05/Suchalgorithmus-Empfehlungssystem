@@ -35,6 +35,8 @@ App starten (aus dem Hauptverzeichnis des Repositorys, damit das Farbschema in
 streamlit run app/streamlit_app.py
 ```
 
+Auf dem Mac geht es auch per Doppelklick auf `Praesentation starten.command`: Das Skript startet die App lokal, hält den Mac wach und bereitet alle Geschichten im Hintergrund vor.
+
 Die App öffnet sich im Browser unter <http://localhost:8501>. Beim ersten
 Aufruf der Ausführung werden alle Suchverfahren einmalig mit Numba kompiliert
 (einige Sekunden).

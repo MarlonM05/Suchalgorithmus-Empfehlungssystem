@@ -37,23 +37,24 @@ def _generate_form() -> None:
             duplicates = st.select_slider("Anteil Duplikate", options=[0.0, 0.1, 0.25, 0.5, 0.75], value=0.0, format_func=lambda v: f"{round(v * 100)} %")
         with right:
             order = st.radio("Sortierung", ORDERS, format_func=ORDER_LABELS.get, horizontal=True)
-            swaps = st.slider(
-                "Vertauschungen bei „fast sortiert“ (Anteil von n)",
-                0.001,
-                0.1,
-                0.01,
-                format="%.3f",
-                help="Wirkt nur bei „fast sortiert“: so viele zufällige Paare werden nach dem Sortieren vertauscht.",
-            )
             structure = st.radio("Speicherstruktur", list(STRUCTURE_LABELS), format_func=STRUCTURE_LABELS.get)
+        # A form only reruns on submit, so settings cannot appear on demand; the rarely needed ones are folded away.
+        with st.expander("Weitere Einstellungen", icon=":material/tune:"):
+            swaps = st.select_slider(
+                "Nur bei „fast sortiert“: vertauschte Paare (Anteil von n)",
+                options=[0.001, 0.005, 0.01, 0.02, 0.05, 0.1],
+                value=0.01,
+                format_func=lambda v: f"{german(v * 100)} %",
+                help="So viele zufällige Paare werden nach dem Sortieren vertauscht. Bei „sortiert“ und „unsortiert“ ohne Wirkung.",
+            )
             seed = st.number_input("Zufalls-Seed", min_value=0, value=1, step=1, help="Gleicher Seed und gleiche Einstellungen ergeben immer dieselben Daten.")
-        small_values = st.checkbox(
+            small_values = st.checkbox(
             "Werte auf einen gut lesbaren Bereich umrechnen (ab 0 … 10·n)",
-            value=True,
-            help="Der Generator streut die Werte über einen riesigen Zahlenbereich (bis 2⁵²). Die Umrechnung erhält Reihenfolge, Sortierung "
-            "und Duplikatanteil. Schief verteilte Daten bekommen so viele Stellen, wie ihre Form braucht (Annahme A39). "
-            "Die Messreihen der Arbeit verwenden die ursprünglichen Werte.",
-        )
+                value=True,
+                help="Der Generator streut die Werte über einen riesigen Zahlenbereich (bis 2⁵²). Die Umrechnung erhält Reihenfolge, Sortierung "
+                "und Duplikatanteil. Schief verteilte Daten bekommen so viele Stellen, wie ihre Form braucht (Annahme A39). "
+                "Die Messreihen der Arbeit verwenden die ursprünglichen Werte.",
+            )
         submitted = st.form_submit_button("Datenmenge erzeugen", type="primary", icon=":material/auto_awesome:")
     if not submitted:
         return

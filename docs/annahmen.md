@@ -349,13 +349,39 @@ Zeiten aus Raster und M3 sollten aber nicht direkt verglichen werden.
 ## M5 – Oberfläche
 
 ### A36: Zeiten in der automatischen Ausführung
-Die App misst die Zeit pro Anfrage als Mittel aus 1 000 Wiederholungen
-**derselben** Suche. Weil sich die CPU auf wiederholte Eingaben einstellt
-(A17), ist dieser Wert eher optimistisch. Sortierprüfung und
-Vorverarbeitung werden einmal gemessen, inklusive Aufruf-Overhead. Die
-angezeigte Gesamtzeit für q Anfragen folgt dem Kostenmodell aus A22. Die
-Zahlen der App dienen der Veranschaulichung, die Ergebnisse der Arbeit
-stammen aus den Messreihen in `results/full/`.
+Die App misst wie die Messreihen (`benchmark/timing.py`), nur kürzer, damit
+sie in Sekundenbruchteilen antwortet:
+
+- **Zeit pro Anfrage:** Blöcke von Anfragen (mindestens 0,2 ms je Block),
+  eine verworfene Aufwärmrunde und 15 gemessene Wiederholungen. Jeder Block
+  zieht frische Schlüssel aus einem Vorrat von 1 024 Schlüsseln, die nach dem
+  Zugriffsmuster von Seite 2 erzeugt werden (Trefferquote, Lage der
+  Treffer). Angezeigt wird der Median mit 95-%-Bootstrap-Konfidenzintervall.
+- **Sortierprüfung und Vorverarbeitung:** bis zu fünf Wiederholungen
+  (zwei, wenn ein Lauf länger als 50 ms dauert), angezeigt wird der Median.
+  Im Vergleichsmodus teilen sich alle Strategien eine gemessene
+  Sortierprüfung.
+- **Unsicherheit der Gesamtzeit:** Spanne der festen Kosten (Minimum bis
+  Maximum) plus q · Konfidenzintervall der Zeit pro Anfrage. Überlappen sich
+  die Spannen zweier Strategien, nennt die App sie „gleichauf“ und kürt
+  keinen Sieger.
+- **Eine Messung pro Seite:** Der Vergleichsmodus übernimmt die Messung der
+  empfohlenen Strategie, statt sie neu zu messen. So stehen auf einer Seite
+  nie zwei verschiedene Zeiten für dieselbe Strategie.
+
+Bis zum 24.11.2026 hat die App 1 000-mal **denselben** Schlüssel gesucht und
+jede Größe nur einmal gemessen. Das war doppelt problematisch: Die CPU
+stellt sich auf die immer gleiche Eingabe ein (A17), was einzelne Verfahren
+begünstigte (die Interpolationssuche lag auf gleichverteilten Daten scheinbar
+vor der verzweigungsfreien binären Suche, im Widerspruch zu den Messreihen).
+Außerdem wichen die Zeiten derselben Strategie oben auf Seite 5 und in der
+Vergleichstabelle voneinander ab. Mit frischen Schlüsseln stimmt die
+Reihenfolge wieder mit den Messreihen und dem Regelwerk überein.
+
+Die Zeiten der App gelten nur für den vorführenden Rechner und dienen der
+Veranschaulichung. Die Ergebnisse der Arbeit stammen aus den Messreihen in
+`results/full/`. Die Gesamtzeit für q Anfragen folgt dem Kostenmodell aus
+A22.
 
 ### A37: Sortieren in der App
 Für „Sortieren + binäre Suche“ sortiert die App mit einem stabilen

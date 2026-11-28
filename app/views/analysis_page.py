@@ -34,7 +34,11 @@ def _consequences(features: DatasetFeatures) -> list[str]:
             "sonst Sortieren oder eine Hashtabelle."
         )
     if features.ks_uniform < 0.05:
-        lines.append(":material/straighten: **Gleichverteilte Werte:** ideal für die Interpolationssuche, die die Position aus dem Wert schätzt.")
+        lines.append(
+            ":material/straighten: **Gleichverteilte Werte:** Die Interpolationssuche braucht hier nur wenige Vergleiche, "
+            "weil sie die Position aus dem Wert schätzt. In unseren Messungen ist die verzweigungsfreie binäre Suche trotzdem schneller: "
+            "Jeder Schätzschritt kostet eine Division und schwer vorhersagbare Sprünge [vansandt2019]. Das Regelwerk wählt sie deshalb nicht."
+        )
     elif features.ks_uniform >= 0.2:
         lines.append(":material/warning: **Schiefe Verteilung:** Die Interpolationssuche schätzt hier schlecht und kann bis zu O(n) Schritte brauchen.")
     if features.duplicate_share:
