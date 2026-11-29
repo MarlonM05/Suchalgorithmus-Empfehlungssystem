@@ -222,7 +222,7 @@ def race_html(values, key: int, lanes: list[Lane], autoplay: bool = False) -> st
                         "probe": step.probe,
                         "result": step.result,
                         "marks": list(step.marks),
-                        "text": html.escape(step.text),
+                        "text": step.text,  # shown with textContent, so no HTML escaping
                     }
                     for step in lane.steps
                 ],

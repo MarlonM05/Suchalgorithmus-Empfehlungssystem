@@ -9,6 +9,7 @@ from recommender.viz.graph import path_dot, rulebook_alternatives, rulebook_dot,
 
 from .common import RULES, TREE, current_features, format_ns, german, keys_in_order, learned_tree, next_step, page_header, recommend, rulebook, strategy_properties
 from .race_view import excerpt, render_race, rescale, traceable
+from .story_texts import answer_markdown
 
 BOOLEAN_FEATURES = ("is_list", "sorted_known", "looks_sorted", "position_front")
 RACE_SIZE = 24
@@ -120,17 +121,25 @@ def render() -> None:
     _cost_model(recommendation.strategy, st.session_state.workload)
 
     st.subheader("Entscheidungsweg")
-    full = st.toggle("Vollständigen Graphen zeigen", value=False, help="Alle Fragen und Empfehlungen; der Weg dieser Empfehlung bleibt blau hervorgehoben.")
-    if full:
-        dot = rulebook_dot(rulebook(), recommendation) if selector == RULES else tree_dot(learned_tree(), recommendation)
-        caption = "Blau: der Weg dieser Empfehlung mit den gemessenen Merkmalswerten. Grau: die übrigen Fragen und Empfehlungen. Vollbild über das Symbol oben rechts am Graphen."
-    else:
-        alternatives = rulebook_alternatives(rulebook(), recommendation) if selector == RULES else tree_alternatives(learned_tree(), recommendation)
-        dot = path_dot(recommendation, alternatives)
-        caption = "Blau: der Weg dieser Empfehlung mit den gemessenen Merkmalswerten. Gestrichelt: was bei der anderen Antwort passiert wäre."
-    with st.container(border=True):
+    st.caption("Diese Fragen hat das " + ("Regelwerk" if selector == RULES else "gelernte Modell") + " gestellt, mit den gemessenen Werten deiner Daten.")
+    for number, step in enumerate(recommendation.path, start=1):
+        question, answer = st.columns([3, 2], vertical_alignment="center")
+        question.markdown(f"**{number}.** {step.question}")
+        answer.markdown(answer_markdown(step))
+    st.markdown(f"➜ **{STRATEGIES[recommendation.strategy].name_de}**")
+
+    with st.expander("Als Entscheidungsgraph zeigen", icon=":material/account_tree:"):
+        full = st.toggle("Vollständigen Graphen zeigen", value=False, help="Alle Fragen und Empfehlungen; der Weg dieser Empfehlung bleibt blau hervorgehoben.")
+        if full:
+            dot = rulebook_dot(rulebook(), recommendation) if selector == RULES else tree_dot(learned_tree(), recommendation)
+            caption = "Blau: der Weg dieser Empfehlung mit den gemessenen Merkmalswerten. Grau: die übrigen Fragen und Empfehlungen. Vollbild über das Symbol oben rechts am Graphen."
+        else:
+            alternatives = rulebook_alternatives(rulebook(), recommendation) if selector == RULES else tree_alternatives(learned_tree(), recommendation)
+            dot = path_dot(recommendation, alternatives)
+            caption = "Blau: der Weg dieser Empfehlung mit den gemessenen Merkmalswerten. Gestrichelt: was bei der anderen Antwort passiert wäre."
         st.graphviz_chart(dot, width="stretch")
-    st.caption(caption)
+        st.caption(caption)
+        st.download_button("Graph als DOT-Datei (für die Ausarbeitung)", dot, file_name="entscheidungsweg.dot", mime="text/vnd.graphviz", icon=":material/download:")
 
     rows = [
         {
@@ -142,9 +151,8 @@ def render() -> None:
         }
         for step in recommendation.path
     ]
-    with st.expander("Entscheidungsweg als Tabelle", expanded=True, icon=":material/table:"):
+    with st.expander("Begründung jeder Frage (Tabelle)", icon=":material/table:"):
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    st.download_button("Graph als DOT-Datei (für die Ausarbeitung)", dot, file_name="entscheidungsweg.dot", mime="text/vnd.graphviz", icon=":material/download:")
 
     _race_section(recommendation.strategy)
     next_step(4)

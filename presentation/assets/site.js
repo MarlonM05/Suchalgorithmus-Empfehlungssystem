@@ -52,7 +52,7 @@
 
   // --- Value over position ------------------------------------------------------------
   function scatter(container, points) {
-    const W = 760, H = 320, m = { l: 70, r: 16, t: 12, b: 44 };
+    const W = 760, H = 320, m = { l: 84, r: 16, t: 12, b: 44 };
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Wert über Position" }, container);
     const maxX = Math.max(...points.map(p => p[0]), 1), maxY = Math.max(...points.map(p => p[1]), 1);
     const sx = x => m.l + (x / maxX) * (W - m.l - m.r);
@@ -106,10 +106,17 @@
 
     const qs = [];
     for (let i = 0; i <= 80; i++) qs.push(10 ** (i / 80 * 7));
-    const lines = data.curves.map(c => {
-      const d = qs.map((q, i) => `${i ? "L" : "M"}${lx(q).toFixed(1)},${ly(c.prep + q * c.query).toFixed(1)}`).join(" ");
+    // End labels: lines that end close together get their labels pushed apart (at least 18 px).
+    const labelY = data.curves.map(c => ly(c.prep + qMax * c.query));
+    const order = labelY.map((y, i) => i).sort((a, b) => labelY[a] - labelY[b]);
+    for (let k = 1; k < order.length; k++) labelY[order[k]] = Math.max(labelY[order[k]], labelY[order[k - 1]] + 18);
+    const overflow = order.length ? labelY[order[order.length - 1]] - (H - m.b) : 0;
+    if (overflow > 0) order.forEach(i => { labelY[i] -= overflow; });
+    for (let k = order.length - 2; k >= 0; k--) labelY[order[k]] = Math.min(labelY[order[k]], labelY[order[k + 1]] - 18);
+    const lines = data.curves.map((c, i) => {
+      const d = qs.map((q, j) => `${j ? "L" : "M"}${lx(q).toFixed(1)},${ly(c.prep + q * c.query).toFixed(1)}`).join(" ");
       const path = el("path", { d, fill: "none", "stroke-width": 2.5, stroke: "var(--muted)" }, svg);
-      const label = text(svg, W - m.r + 8, ly(c.prep + qMax * c.query) + 4, c.name, {});
+      const label = text(svg, W - m.r + 8, labelY[i] + 4, c.name, {});
       return { c, path, label };
     });
     const marker = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--orange)", "stroke-width": 2, "stroke-dasharray": "6 4" }, svg);
