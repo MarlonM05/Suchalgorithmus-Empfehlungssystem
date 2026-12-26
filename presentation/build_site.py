@@ -38,6 +38,7 @@ from views.common import APP_URL  # noqa: E402
 from views.start_page import PIPELINE  # noqa: E402
 from views.stories import STORIES, Story  # noqa: E402
 from views.story_page import COUNT_QUERIES, QUERY_STEPS, StoryResults, _curve_strategies, compute_story_results  # noqa: E402
+from recommender.executor import indistinguishable  # noqa: E402
 from views.story_texts import agreement_text, answer_parts, data_text, profile_cards  # noqa: E402
 
 SITE = ROOT / "site"
@@ -99,7 +100,7 @@ def evaluation() -> pd.DataFrame | None:
 
 def overview(environment: dict) -> str:
     steps = []
-    for index, (icon, title, text, rice) in enumerate(PIPELINE):
+    for index, (icon, title, text, rice, _steps) in enumerate(PIPELINE):
         if index:
             steps.append('<div class="arrow">➜</div>')
         steps.append(
@@ -226,7 +227,7 @@ def what_if_data(story: Story, results: StoryResults) -> dict:
         decisions[str(q)] = {
             "recommended": STRATEGIES[recommended].name_de,
             "total_ns": chosen.total_ns(q),
-            "agreement": agreement_text(STRATEGIES[recommended].name_de, STRATEGIES[fastest.strategy].name_de, chosen.total_ns(q) / fastest.total_ns(q)),
+            "agreement": agreement_text(STRATEGIES[recommended].name_de, STRATEGIES[fastest.strategy].name_de, chosen.total_ns(q) / fastest.total_ns(q), indistinguishable(chosen, fastest, q)),
         }
     curves = [{"name": STRATEGIES[r.strategy].name_de, "prep": r.check_ns + r.preprocessing_ns, "query": r.query_ns} for r in shown]
     return {"steps": steps, "default_q": story.workload.queries, "decisions": decisions, "curves": curves}

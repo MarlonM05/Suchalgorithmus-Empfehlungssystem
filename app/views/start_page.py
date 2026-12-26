@@ -7,6 +7,9 @@ The first page of the app and the opening of the talk:
    which map onto the algorithm selection framework of Rice [rice1976],
 3. the key results of the evaluation, read from results/full,
 4. the stories as cards; a click opens the story page.
+
+Every step of the pipeline links to the tool pages that do it for own data,
+so the audience sees that the stories are filled-in examples of the tool.
 """
 
 import pandas as pd
@@ -15,14 +18,15 @@ import streamlit as st
 from recommender.benchmark.experiment import RESULTS_ROOT
 from recommender.rules import STRATEGIES
 
-from .common import PAGES, german, percent
+from .common import PAGES, STEPS, german, percent
 from .stories import STORIES
 
+# icon, title, text, term of Rice, tool pages that do this step
 PIPELINE = [
-    ("📦", "Daten und Anfragen", "Was liegt vor, und wie oft wird wonach gesucht?", "Problemraum"),
-    ("🔍", "Steckbrief", "Eine kleine Stichprobe verrät: sortiert? gleichmäßig? groß?", "Merkmalsraum"),
-    ("🧭", "Entscheidung", "Ein Regelwerk aus unseren Messungen wählt die Strategie.", "Auswahlabbildung"),
-    ("🏁", "Ergebnis", "Die Suche läuft und wird gemessen, zum Vergleich auch alle anderen.", "Leistungsmaß"),
+    ("📦", "Daten und Anfragen", "Was liegt vor, und wie oft wird wonach gesucht?", "Problemraum", (1, 2)),
+    ("🔍", "Steckbrief", "Eine kleine Stichprobe verrät: sortiert? gleichmäßig? groß?", "Merkmalsraum", (3,)),
+    ("🧭", "Entscheidung", "Ein Regelwerk aus unseren Messungen wählt die Strategie.", "Auswahlabbildung", (4,)),
+    ("🏁", "Ergebnis", "Die Suche läuft und wird gemessen, zum Vergleich auch alle anderen.", "Leistungsmaß", (5,)),
 ]
 
 
@@ -40,14 +44,26 @@ def _evaluation() -> pd.DataFrame | None:
 def _pipeline() -> None:
     st.markdown("### So arbeitet das Tool")
     columns = st.columns([4, 1, 4, 1, 4, 1, 4], vertical_alignment="center")
-    for index, (icon, title, text, rice) in enumerate(PIPELINE):
+    for index, (icon, title, text, rice, steps) in enumerate(PIPELINE):
         with columns[2 * index].container(border=True, height="stretch"):
             st.markdown(f"<div style='font-size:2.6rem;line-height:1'>{icon}</div>", unsafe_allow_html=True)
-            st.markdown(f"**{index + 1} · {title}**")
+            st.markdown(f"**{title}**")
             st.caption(text)
             st.caption(f"*Rice: {rice}*")
+            for step in steps:
+                if step in PAGES:
+                    st.page_link(PAGES[step], label=f"Seite {step} · {STEPS[step][0]}", icon=STEPS[step][1])
         if index < len(PIPELINE) - 1:
             columns[2 * index + 1].markdown("<div style='font-size:2rem;text-align:center;opacity:0.6'>➜</div>", unsafe_allow_html=True)
+    if 1 in PAGES:
+        left, right = st.columns([2, 3], vertical_alignment="center")
+        if left.button("Selbst ausprobieren: eigene Datenmenge anlegen", icon=":material/play_arrow:", type="primary", width="stretch"):
+            st.switch_page(PAGES[1])
+        right.caption(
+            "Das **Werkzeug** (Seiten 1 bis 5 in der Seitenleiste) geht diesen Ablauf mit deinen eigenen Daten durch: "
+            "Auf Seite 1 legst du die Daten an, auf Seite 5 wird gesucht und gemessen. "
+            "Die **Geschichten** unten sind fertig ausgefüllte Beispiele für denselben Ablauf."
+        )
 
 
 def _results() -> None:
@@ -68,8 +84,8 @@ def _results() -> None:
 
 
 def _story_cards() -> None:
-    st.markdown("### Sechs Geschichten")
-    st.caption("Jede Geschichte führt zu einer anderen Empfehlung. Klick auf eine Karte, um sie Schritt für Schritt zu erleben.")
+    st.markdown("### Sechs Beispiele aus dem Alltag")
+    st.caption("Jede Geschichte geht den Ablauf oben mit fertigen Daten durch und führt zu einer anderen Empfehlung. Klick auf eine Karte, um sie Schritt für Schritt zu erleben.")
     stories = list(STORIES.values())
     for row in range(0, len(stories), 3):
         for column, story in zip(st.columns(3), stories[row : row + 3]):
@@ -87,7 +103,7 @@ def _footer() -> None:
     st.divider()
     left, right = st.columns(2)
     if 1 in PAGES:
-        left.page_link(PAGES[1], label="Selbst ausprobieren: das Werkzeug in fünf Schritten", icon=":material/build:")
+        left.page_link(PAGES[1], label="Das Werkzeug: eigene Daten in fünf Schritten", icon=":material/build:")
     if 6 in PAGES:
         right.page_link(PAGES[6], label="Suchverfahren Schritt für Schritt verstehen: der Lernmodus", icon=":material/school:")
 

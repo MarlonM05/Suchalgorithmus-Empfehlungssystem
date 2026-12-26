@@ -12,13 +12,25 @@ highlighted element, a muted grey for the rest.
 import altair as alt
 import numpy as np
 import pandas as pd
+import streamlit as st
 
 from recommender.viz.formatting import format_ns, german
 
 HIGHLIGHT = "#2a78d6"
 SECOND = "#eb6834"
 MUTED = "#a3a29c"
+INK = {"light": "#0b0b0b", "dark": "#f4f3ef"}  # text colours of .streamlit/config.toml
 MAX_POINTS = 1_500  # points of the position chart; more only slow the browser down
+
+
+def _ink() -> str:
+    """Colour for numbers and whiskers drawn into a chart: Vega draws them black, unreadable in dark mode."""
+    try:
+        return INK.get(st.context.theme.type or "light", INK["light"])
+    except Exception:  # outside a running app (tests, website build)
+        return INK["light"]
+
+
 # Vega formats 10000 as "10,000"; this expression turns it into the German "10.000".
 GERMAN_THOUSANDS = "replace(format(datum.value, ','), regexp(',', 'g'), '.')"
 
@@ -87,29 +99,41 @@ def sample_cdf(sample: np.ndarray) -> alt.LayerChart:
     return uniform + empirical
 
 
-def strategy_comparison(table: pd.DataFrame, queries: int) -> alt.Chart:
-    """Horizontal bars of the estimated total time per strategy (log scale).
+def strategy_comparison(table: pd.DataFrame, queries: int) -> alt.LayerChart:
+    """Horizontal bars of the estimated total time per strategy (log scale) with uncertainty.
 
-    ``table`` needs the columns ``Strategie``, ``total_ns`` and ``empfohlen``.
-    Bars on a log scale cannot start at 0, so every bar starts at a common
-    baseline (the power of ten below the fastest strategy).
+    ``table`` needs ``Strategie``, ``total_ns``, ``total_low``, ``total_high``
+    and ``empfohlen``. Bars on a log scale cannot start at 0, so every bar
+    starts at a common baseline (the power of ten below the fastest
+    strategy). The whisker is the measured range (A36), the number at
+    the end of the bar the median estimate.
     """
-    frame = table[["Strategie", "total_ns", "empfohlen"]].copy()
+    frame = table[["Strategie", "total_ns", "total_low", "total_high", "empfohlen"]].copy()
     frame["Gesamtzeit"] = [format_ns(v) for v in frame["total_ns"]]
+    frame["Bereich"] = [f"{format_ns(a)} bis {format_ns(b)}" for a, b in zip(frame["total_low"], frame["total_high"])]
     frame["Rolle"] = np.where(frame["empfohlen"], "empfohlen", "Alternative")
-    frame["Basis"] = 10.0 ** np.floor(np.log10(max(float(frame["total_ns"].min()), 1.0)))
-    return (
-        alt.Chart(frame)
-        .mark_bar()
-        .encode(
-            y=alt.Y("Strategie:N", sort=alt.EncodingSortField("total_ns", order="ascending"), title=None, axis=alt.Axis(labelLimit=320)),
-            x=alt.X("total_ns:Q", scale=alt.Scale(type="log"), title=f"Geschätzte Gesamtzeit für {german(queries)} Anfragen [ns, logarithmisch]", axis=alt.Axis(labelExpr=GERMAN_THOUSANDS)),
-            x2="Basis:Q",
-            color=alt.Color("Rolle:N", scale=alt.Scale(domain=["empfohlen", "Alternative"], range=[HIGHLIGHT, MUTED]), legend=alt.Legend(title=None, orient="bottom")),
-            tooltip=["Strategie", "Gesamtzeit", "Rolle"],
-        )
-        .properties(height=alt.Step(30))
+    low = max(float(frame["total_low"].min()), 1.0)
+    high = float(frame["total_high"].max())
+    frame["Basis"] = 10.0 ** np.floor(np.log10(low))
+    order = alt.EncodingSortField("total_ns", order="ascending")
+    x = alt.X(
+        "total_ns:Q",
+        scale=alt.Scale(type="log", domain=[float(frame["Basis"].iloc[0]), high * 8]),
+        title=f"Geschätzte Gesamtzeit für {german(queries)} Anfragen (logarithmisch)",
+        axis=alt.Axis(values=_powers_of_ten(low, high * 8), labelExpr=TIME_LABELS),
     )
+    y = alt.Y("Strategie:N", sort=order, title=None, axis=alt.Axis(labelLimit=340, labelFontSize=13))
+    tooltip = ["Strategie", "Gesamtzeit", "Bereich", "Rolle"]
+    bars = alt.Chart(frame).mark_bar().encode(
+        y=y,
+        x=x,
+        x2="Basis:Q",
+        color=alt.Color("Rolle:N", scale=alt.Scale(domain=["empfohlen", "Alternative"], range=[HIGHLIGHT, MUTED]), legend=None),
+        tooltip=tooltip,
+    )
+    whiskers = alt.Chart(frame).mark_rule(color=_ink(), strokeWidth=1.5).encode(y=y, x="total_low:Q", x2="total_high:Q", tooltip=tooltip)
+    labels = alt.Chart(frame).mark_text(align="left", dx=6, fontSize=13, fontWeight="bold", color=_ink()).encode(y=y, x="total_high:Q", text="Gesamtzeit:N")
+    return (bars + whiskers + labels).properties(height=alt.Step(34))
 
 
 def step_counts(frame: pd.DataFrame) -> alt.Chart:
@@ -140,6 +164,29 @@ TIME_LABELS = (
 
 def _powers_of_ten(low: float, high: float) -> list[float]:
     return [10.0**e for e in range(int(np.floor(np.log10(max(low, 1e-9)))), int(np.ceil(np.log10(max(high, 1.0)))) + 1)]
+
+
+def _spread_labels(ends: pd.DataFrame, low: float, high: float, height_px: float = 380, label_px: float = 22) -> pd.DataFrame:
+    """Vertical positions for the end labels of log-scaled lines so that no two labels overlap.
+
+    Labels keep their order and move apart symmetrically by at least one
+    label height (converted into decades of the log axis).
+    """
+    decades = max(np.log10(max(high, 1.0)) - np.log10(max(low, 1e-9)), 1.0)
+    gap = decades * label_px / height_px
+    ends = ends.sort_values("total").reset_index(drop=True)
+    logs = list(np.log10(ends["total"].clip(lower=1e-9)))
+    for _ in range(50):  # few labels, a simple relaxation converges quickly
+        moved = False
+        for i in range(1, len(logs)):
+            overlap = gap - (logs[i] - logs[i - 1])
+            if overlap > 1e-12:
+                logs[i - 1] -= overlap / 2
+                logs[i] += overlap / 2
+                moved = True
+        if not moved:
+            break
+    return pd.DataFrame({"Strategie": ends["Strategie"], "label_y": np.power(10.0, logs)})
 
 
 def cost_curves(frame: pd.DataFrame, queries: int, max_queries: int = 10_000_000) -> alt.LayerChart:
@@ -174,12 +221,13 @@ def cost_curves(frame: pd.DataFrame, queries: int, max_queries: int = 10_000_000
         lines = alt.Chart(data).mark_line(color=colour, strokeWidth=width).encode(
             x=x, y=y, detail="Strategie:N", tooltip=["Strategie", alt.Tooltip("q:Q", format=","), "Gesamtzeit"]
         )
-        ends = data[data["q"] == data["q"].max()]
+        ends = data[data["q"] == data["q"].max()].merge(label_positions, on="Strategie")
         labels = alt.Chart(ends).mark_text(align="left", dx=8, fontSize=13, color=colour, fontWeight="bold" if width > 3 else "normal").encode(
-            x=x, y=y, text="Strategie:N"
+            x=x, y=alt.Y("label_y:Q", scale=alt.Scale(type="log"), axis=None, title=None), text="Strategie:N"
         )
         return lines + labels
 
+    label_positions = _spread_labels(curves[curves["q"] == curves["q"].max()][["Strategie", "total"]], curves["total"].min(), curves["total"].max())
     alternatives = layer(curves[~curves["empfohlen"]], MUTED, 2.5)
     recommended = layer(curves[curves["empfohlen"]], HIGHLIGHT, 4.5)
     marker = alt.Chart(pd.DataFrame({"q": [queries]})).mark_rule(color=SECOND, strokeWidth=2, strokeDash=[6, 4]).encode(x="q:Q")
@@ -225,7 +273,7 @@ def mean_comparisons(frame: pd.DataFrame) -> alt.Chart:
             tooltip=["Verfahren", "Mittel"],
         )
     )
-    text = alt.Chart(data).mark_text(align="left", dx=6, fontSize=14, fontWeight="bold").encode(
+    text = alt.Chart(data).mark_text(align="left", dx=6, fontSize=14, fontWeight="bold", color=_ink()).encode(
         y=alt.Y("Verfahren:N", sort=alt.EncodingSortField("Vergleiche", order="ascending")), x="Vergleiche:Q", text="Mittel:N"
     )
     return (bars + text).properties(height=alt.Step(40))

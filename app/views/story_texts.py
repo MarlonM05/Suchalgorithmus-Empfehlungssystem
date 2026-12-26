@@ -89,10 +89,21 @@ def answer_parts(step: DecisionStep) -> tuple[bool, str]:
     return step.answer, f"{FEATURE_NAMES_DE.get(step.feature, step.feature)} = {format_value(step.feature, step.value)}"
 
 
-def agreement_text(recommended: str, fastest: str, ratio: float) -> str:
-    """How the recommendation compares with the measurement (names in German, ratio >= 1)."""
+def answer_markdown(step: DecisionStep) -> str:
+    """The answer of one decision step with the measured value, as a coloured Streamlit badge."""
+    yes, value = answer_parts(step)
+    badge = ":green-badge[ja]" if yes else ":gray-badge[nein]"
+    return f"{badge} :gray[{value}]" if value else badge
+
+
+def agreement_text(recommended: str, fastest: str, ratio: float, tied: bool = False) -> str:
+    """How the recommendation compares with the measurement (names in German, ratio >= 1).
+
+    ``tied``: the measured ranges overlap (``recommender.executor.indistinguishable``),
+    so this measurement cannot tell the two strategies apart.
+    """
     if recommended == fastest:
         return "✅ Laut Messung ist das auch die schnellste Strategie."
-    if ratio < 1.15:
-        return f"Laut Messung praktisch gleichauf mit „{fastest}“ ({percent(ratio - 1, 0)} Unterschied)."
-    return f"⚠️ Laut Messung wäre „{fastest}“ {german(round(ratio, 1))}-mal so schnell."
+    if tied:
+        return f"Laut Messung gleichauf mit „{fastest}“: Der Unterschied liegt innerhalb der Messunsicherheit."
+    return f"⚠️ Laut Messung wäre „{fastest}“ {german(round(ratio, 2))}-mal so schnell."

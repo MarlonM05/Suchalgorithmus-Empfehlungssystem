@@ -23,17 +23,17 @@ import streamlit as st
 
 from recommender.algorithms import ALGORITHMS, LIST_ALGORITHMS
 from recommender.data import LinkedList, QueryConfig, generate_queries, linked_list_to_array
-from recommender.executor import ExecutionResult, compare_all
+from recommender.executor import ExecutionResult, compare_all, indistinguishable
 from recommender.features import DatasetFeatures, extract_features
 from recommender.rules import STRATEGIES, Workload, selection_features
 from recommender.rules.decision import Recommendation
 from recommender.viz.graph import path_dot, rulebook_alternatives
 
 from . import charts
-from .common import DISTRIBUTION_LABELS, ORDER_LABELS, PAGES, compiled, format_ns, german, rulebook, set_data
+from .common import DISTRIBUTION_LABELS, ORDER_LABELS, PAGES, STEPS, compiled, format_ns, german, rulebook, set_data
 from .race_view import excerpt, render_race, rescale
 from .stories import STORIES, Story
-from .story_texts import agreement_text, answer_parts, data_text, profile_cards
+from .story_texts import agreement_text, answer_markdown, data_text, profile_cards
 
 RACE_SIZE = 64
 COUNT_QUERIES = 200  # searches per algorithm for the comparison counts on all data
@@ -94,7 +94,7 @@ def compute_story_results(key: str, selector) -> StoryResults:
     features = extract_features(data)
     recommendation = selector.decide(selection_features(features, story.workload))
     search_key = story.search_key(keys)
-    measured = tuple(compare_all(data, search_key, story.workload.sorted_known))
+    measured = tuple(compare_all(data, search_key, story.workload.sorted_known, story.workload))
     if story.dataset.order == "sorted" and story.dataset.structure == "array":
         race_values = rescale(excerpt(keys, RACE_SIZE, seed=0))
     else:
@@ -112,9 +112,13 @@ def story_results(key: str) -> StoryResults:
 # --- Chapters ------------------------------------------------------------------------------
 
 
-def _chapter(number: int, title: str, question: str) -> None:
+def _chapter(number: int, title: str, question: str, steps: tuple[int, ...] = ()) -> None:
+    """Chapter heading; ``steps`` names the tool pages that do the same for own data."""
     st.markdown(f"### {number} · {title}")
     st.caption(question)
+    if steps:
+        pages = " und ".join(f"**{step} · {STEPS[step][0]}**" for step in steps)
+        st.markdown(f":gray-badge[:material/build: Im Werkzeug für eigene Daten: {pages}]")
 
 
 def _header(story: Story) -> None:
@@ -130,7 +134,7 @@ def _header(story: Story) -> None:
 
 
 def _data_chapter(story: Story, results: StoryResults) -> None:
-    _chapter(1, "Die Daten", "Wie sehen die Daten aus, die durchsucht werden sollen?")
+    _chapter(1, "Die Daten", "Wie sehen die Daten aus, die durchsucht werden sollen?", (1, 2))
     left, right = st.columns([3, 2])
     with left:
         st.altair_chart(charts.value_over_position(results.keys), width="stretch")
@@ -142,7 +146,7 @@ def _data_chapter(story: Story, results: StoryResults) -> None:
 
 
 def _profile_chapter(story: Story, results: StoryResults) -> None:
-    _chapter(2, "Was das Tool erkennt", "Der Steckbrief der Daten: aus einer kleinen Stichprobe geschätzt, dazu deine Angaben zu den Anfragen.")
+    _chapter(2, "Was das Tool erkennt", "Der Steckbrief der Daten: aus einer kleinen Stichprobe geschätzt, dazu deine Angaben zu den Anfragen.", (3,))
     features = results.features
     for column, card in zip(st.columns(4), profile_cards(features, story)):
         column.metric(card.label, card.value, border=True, help=card.help or None)
@@ -151,15 +155,8 @@ def _profile_chapter(story: Story, results: StoryResults) -> None:
     st.caption(f"Die Stichprobe kostete {format_ns(features.analysis_time_ns)} und wurde für die Entscheidung {used}.")
 
 
-def _answer(step) -> str:
-    """The answer of one decision step with the measured value, as a coloured badge."""
-    yes, value = answer_parts(step)
-    badge = ":green-badge[ja]" if yes else ":gray-badge[nein]"
-    return f"{badge} :gray[{value}]" if value else badge
-
-
 def _decision_chapter(results: StoryResults) -> None:
-    _chapter(3, "Die Entscheidung", "Welche Fragen stellt das Regelwerk, und wie werden sie beantwortet?")
+    _chapter(3, "Die Entscheidung", "Welche Fragen stellt das Regelwerk, und wie werden sie beantwortet?", (4,))
     recommendation = results.recommendation
     with st.container(border=True):
         st.markdown(f"Empfehlung: **{STRATEGIES[recommendation.strategy].name_de}**")
@@ -170,7 +167,7 @@ def _decision_chapter(results: StoryResults) -> None:
     for number, step in enumerate(recommendation.path, start=1):
         question, answer = st.columns([3, 2], vertical_alignment="center")
         question.markdown(f"**{number}.** {step.question}")
-        answer.markdown(_answer(step))
+        answer.markdown(answer_markdown(step))
     st.markdown(f"➜ **{STRATEGIES[recommendation.strategy].name_de}**")
     with st.expander("Als Entscheidungsgraph zeigen"):
         st.graphviz_chart(path_dot(recommendation, rulebook_alternatives(rulebook(), recommendation)), width="stretch")
@@ -178,7 +175,7 @@ def _decision_chapter(results: StoryResults) -> None:
 
 
 def _race_chapter(story: Story, results: StoryResults) -> None:
-    _chapter(4, "Das Rennen", "Wer findet den Eintrag schneller? Erst anschaulich im Kleinen, dann gezählt auf allen Daten.")
+    _chapter(4, "Das Rennen", "Wer findet den Eintrag schneller? Erst anschaulich im Kleinen, dann gezählt auf allen Daten.", (6,))
     if story.race:
         st.markdown(f"**Im Kleinen:** {RACE_SIZE if results.race_values.size >= RACE_SIZE else results.race_values.size} Werte aus den Daten, gesucht wird {german(results.race_key)}.")
         render_race(results.race_values, results.race_key, list(story.race), autoplay=True)
@@ -208,7 +205,7 @@ def _curve_strategies(story: Story, results: StoryResults) -> list[ExecutionResu
 
 
 def _what_if_chapter(story: Story, results: StoryResults) -> None:
-    _chapter(5, "Was wäre wenn?", "Wie ändert sich die beste Wahl, wenn mehr oder weniger gesucht wird?")
+    _chapter(5, "Was wäre wenn?", "Wie ändert sich die beste Wahl, wenn mehr oder weniger gesucht wird?", (5,))
     steps = sorted(set(QUERY_STEPS) | {story.workload.queries})  # the story's own q is always selectable
     queries = st.select_slider("Anzahl Anfragen q", options=steps, value=story.workload.queries, format_func=german, key=f"whatif_{story.key}")
     workload = Workload(queries=queries, hit_ratio=story.workload.hit_ratio, position=story.workload.position, sorted_known=story.workload.sorted_known)
@@ -229,7 +226,7 @@ def _what_if_chapter(story: Story, results: StoryResults) -> None:
     st.altair_chart(charts.cost_curves(frame, queries), width="stretch")
     chosen = next(r for r in measured if r.strategy == recommendation.strategy)
     ratio = chosen.total_ns(queries) / fastest.total_ns(queries)
-    agreement = agreement_text(STRATEGIES[recommendation.strategy].name_de, STRATEGIES[fastest.strategy].name_de, ratio)
+    agreement = agreement_text(STRATEGIES[recommendation.strategy].name_de, STRATEGIES[fastest.strategy].name_de, ratio, indistinguishable(chosen, fastest, queries))
     verdict, fact = st.columns([3, 2])
     with verdict.container(border=True, height="stretch"):
         st.caption(f"Empfehlung bei q = {german(queries)}")

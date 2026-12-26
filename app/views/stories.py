@@ -97,7 +97,7 @@ STORIES: dict[str, Story] = {
             race=("linear", "binary"),
             lesson=(
                 "Sortierte Daten sind ein Geschenk: Nach einer einmaligen Prüfung, ob wirklich sortiert ist, "
-                "findet die binäre Suche jeden Eintrag in etwa 17 Schritten statt in durchschnittlich 50.000."
+                "findet die binäre Suche jeden Eintrag in 17 bis 19 Schritten statt in durchschnittlich 50.000."
             ),
         ),
         Story(
@@ -150,8 +150,8 @@ STORIES: dict[str, Story] = {
             expected="linear",
             race=("linear", "binary"),
             lesson=(
-                "Bei zehn Einträgen ist Nachdenken teurer als Nachschauen: Die lineare Suche ist hier sogar "
-                "schneller als die binäre, und jede Vorbereitung wäre verschwendet."
+                "Bei zehn Einträgen ist Nachdenken teurer als Nachschauen: Die binäre Suche spart kaum einen Vergleich, "
+                "jeder ihrer Schritte kostet aber mehr. Die lineare Suche ist hier schneller, und jede Vorbereitung wäre verschwendet."
             ),
         ),
         Story(

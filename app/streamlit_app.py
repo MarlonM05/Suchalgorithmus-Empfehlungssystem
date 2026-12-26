@@ -15,7 +15,10 @@ Three sections:
 layout helpers are in ``app/views/common.py``.
 """
 
+import logging
+import os
 import sys
+import threading
 from pathlib import Path
 
 import streamlit as st
@@ -27,9 +30,32 @@ except ModuleNotFoundError:  # e.g. on a host that skips the editable install: u
 
 from views import analysis_page, data_page, execution_page, learning_page, recommendation_page, start_page, story_page, workload_page
 from views.common import ONLINE, PAGES, STEPS, WEBSITE_URL, init_state, sidebar_summary
+from views.stories import STORIES
 
 st.set_page_config(page_title="Suchalgorithmus-Empfehlungssystem", page_icon="🔎", layout="wide")
 init_state()
+
+
+@st.cache_resource
+def _prewarm() -> bool:
+    """Compile and prepare all stories in the background, once per server process.
+
+    Only with SUCHALGO_PREWARM=1 (set by the presentation launcher): then no
+    story has to wait for Numba or its measurements during the talk.
+    """
+
+    def work() -> None:
+        # Outside a page run Streamlit warns about the missing ScriptRunContext; harmless here.
+        logging.getLogger("streamlit.runtime.scriptrunner_utils.script_run_context").setLevel(logging.ERROR)
+        for key in STORIES:
+            story_page.story_results(key)
+
+    threading.Thread(target=work, name="prewarm", daemon=True).start()
+    return True
+
+
+if os.environ.get("SUCHALGO_PREWARM") == "1":
+    _prewarm()
 
 RENDERERS = {
     1: (data_page.render, "daten"),
